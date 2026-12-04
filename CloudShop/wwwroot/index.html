@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Облачный Магазин (ASP.NET Core + Docker)</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            max-width: 640px;
+            margin: 40px auto;
+            background: #f4f6f9;
+            padding: 0 16px;
+            color: #1f2937;
+        }
+        .card {
+            background: #fff;
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, .08);
+        }
+        h1 { margin-top: 0; font-size: 1.5rem; }
+        input, button {
+            padding: 10px 12px;
+            margin: 6px 0;
+            width: 100%;
+            box-sizing: border-box;
+            border-radius: 8px;
+            border: 1px solid #d1d5db;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+        button {
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background .15s;
+        }
+        button:hover { background: #1d4ed8; }
+        button:disabled { background: #93c5fd; cursor: not-allowed; }
+        ul { list-style: none; padding: 0; margin: 16px 0 0; }
+        li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 4px;
+            border-bottom: 1px solid #eee;
+        }
+        li:last-child { border-bottom: none; }
+        .error { color: #b91c1c; font-size: .9rem; margin: 4px 0; min-height: 1.2em; }
+        .empty { color: #6b7280; font-style: italic; text-align: center; padding: 16px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🚀 Мой облачный магазин</h1>
+        <input id="name" placeholder="Название товара (например, Смартфон)" maxlength="200" autocomplete="off" />
+        <input id="price" type="number" min="0.01" step="0.01" placeholder="Цена в рублях" />
+        <button id="addBtn" type="button">Добавить в каталог</button>
+        <div id="error" class="error" role="alert"></div>
+        <ul id="list"></ul>
+    </div>
+
+    <script>
+        const listEl = document.getElementById('list');
+        const errEl = document.getElementById('error');
+        const addBtn = document.getElementById('addBtn');
+        const nameEl = document.getElementById('name');
+        const priceEl = document.getElementById('price');
+
+        // Экранирование HTML — защита от XSS
+        function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        // Форматирование цены в рублях
+        function formatPrice(v) {
+            return Number(v).toLocaleString('ru-RU', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }) + ' ₽';
+        }
+
+        async function loadProducts() {
+            try {
+                const res = await fetch('/api/products');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const items = await res.json();
+
+                if (!items.length) {
+                    listEl.innerHTML = '<li class="empty">Каталог пока пуст</li>';
+                    return;
+                }
+                listEl.innerHTML = items
+                    .map(p => `<li><span>${escapeHtml(p.name)}</span><b>${formatPrice(p.price)}</b></li>`)
+                    .join('');
+            } catch (e) {
+                errEl.textContent = 'Не удалось загрузить товары: ' + e.message;
+            }
+        }
+
+        async function addProduct() {
+            errEl.textContent = '';
+
+            const name = nameEl.value.trim();
+            const price = Number(priceEl.value);
+
+            if (!name) { errEl.textContent = 'Введите название товара'; nameEl.focus(); return; }
+            if (!(price > 0)) { errEl.textContent = 'Введите корректную цену'; priceEl.focus(); return; }
+
+            addBtn.disabled = true;
+            try {
+                const res = await fetch('/api/products', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, price })
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+
+                nameEl.value = '';
+                priceEl.value = '';
+                nameEl.focus();
+                await loadProducts();
+            } catch (e) {
+                errEl.textContent = 'Ошибка добавления: ' + e.message;
+            } finally {
+                addBtn.disabled = false;
+            }
+        }
+
+        addBtn.addEventListener('click', addProduct);
+        nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') addProduct(); });
+        priceEl.addEventListener('keydown', e => { if (e.key === 'Enter') addProduct(); });
+
+        loadProducts();
+    </script>
+</body>
+</html>
